@@ -5,6 +5,9 @@ Created on Wed Oct  9 11:06:47 2024
 @author: scott
 """
 
+import argparse
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 import seaborn as sns
@@ -16,18 +19,38 @@ from sklearn.neighbors import NearestNeighbors
 from sklearn_quantile import RandomForestQuantileRegressor
 from utils import *
 
+# Command-line options preserve New Mexico as the default while allowing both
+# bundled datasets to run without editing the source file.
+parser = argparse.ArgumentParser(description="Run the real-data LSCP experiment.")
+parser.add_argument("--state", choices=("NM", "GA"), default="NM")
+parser.add_argument("--data-file", type=Path, default=None, help="Optional processed CSV override.")
+parser.add_argument("--max-rows", type=int, default=None, help="Optional development-run subsample size.")
+parser.add_argument("--seed", type=int, default=30)
+args = parser.parse_args()
+
 # Set random seed for reproducibility
-np.random.seed(30)
+np.random.seed(args.seed)
 
 ###### read data
-nmdf=pd.read_csv('/real_data/weight_NM.csv')
-#nmdf = pd.read_csv('real_data/weight_GA.csv')
+repo_dir = Path(__file__).resolve().parent
+data_file = args.data_file or repo_dir / "real_data" / f"weight_{args.state}.csv"
+nmdf = pd.read_csv(data_file)
+if args.max_rows is not None:
+    if args.max_rows < 400:
+        raise ValueError("--max-rows must be at least 400 to support the configured neighborhoods.")
+    nmdf = nmdf.sample(n=min(args.max_rows, len(nmdf)), random_state=args.seed).reset_index(drop=True)
+if len(nmdf) < 400:
+    raise ValueError("The processed dataset must contain at least 400 rows.")
+target_column = "average_score" if "average_score" in nmdf.columns else "averge_score"
+if target_column not in nmdf.columns:
+    raise ValueError("Expected an 'average_score' or 'averge_score' target column.")
+print(f"Loaded {len(nmdf):,} rows from {data_file}")
 
 
 ### randomly generate s and X(s) (s is uniformly over the unit grid [0,1]*[0,1])
 s = np.array(nmdf[["X","Y"]])
 Xs = s
-Ys = np.array(nmdf.average_score)
+Ys = np.array(nmdf[target_column])
 
 # Split into training and testing sets
 Xs_train, Xs_test, Ys_train, Ys_test, s_train, s_test = train_test_split(
@@ -87,7 +110,9 @@ feature_test = res_cal[indices_test[:,:-1]]
 
 ### Proposed method: LSCP
 # Train quantile regression on calibration data
-qrf = RandomForestQuantileRegressor(n_estimators=30, max_depth=5, q=[0.05, 0.95],n_jobs=-1)
+qrf = RandomForestQuantileRegressor(
+    n_estimators=30, max_depth=5, q=[0.05, 0.95], n_jobs=-1, random_state=args.seed
+)
 qrf.fit(feature_cal, res_cal)
 # predict interval on test data
 res_test_5,  res_test_95 = qrf.predict(feature_test)

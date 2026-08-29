@@ -1,3 +1,5 @@
+import argparse
+
 import pandas as pd
 import numpy as np
 import seaborn as sns
@@ -12,20 +14,34 @@ from matplotlib.ticker import FormatStrFormatter
 from mpl_toolkits.axes_grid1 import make_axes_locatable
 import os
 
+# Command-line options retain the published script defaults while making all
+# main experiment settings explicit and reproducible.
+parser = argparse.ArgumentParser(description="Run the synthetic LSCP experiment.")
+parser.add_argument("--scenario", type=int, choices=(1, 2, 3), default=1)
+parser.add_argument("--n-data", type=int, default=12000)
+parser.add_argument("--grid-size", type=int, default=100)
+parser.add_argument("--seed", type=int, default=40)
+parser.add_argument("--data-dir", default=None, help="Optional directory for generated-data CSVs.")
+args = parser.parse_args()
+if args.n_data < 130:
+    parser.error("--n-data must be at least 130 to support the configured neighborhoods.")
+if args.grid_size < 10:
+    parser.error("--grid-size must be at least 10 for the spatial summaries.")
+
 # Set random seed for reproducibility
-np.random.seed(40)
+np.random.seed(args.seed)
 
 ###### generate data
 ### hyperparameters
-n_data = 12000
-grid_size = 100
-sce = 1
+n_data = args.n_data
+grid_size = args.grid_size
+sce = args.scenario
 
 (Xs_train, Ys_train, s_train, eps_train,
  Xs_cal, Ys_cal, s_cal, eps_cal,
  Xs_test, Ys_test, s_test, eps_test,
  X_grid, Y_grid, s_grid, eps_grid) = load_or_generate_data(
-    sce=sce, n_data=n_data, grid_size=grid_size
+    sce=sce, n_data=n_data, grid_size=grid_size, data_dir=args.data_dir, seed=args.seed
 )
 
 ### train the prediction model
@@ -63,7 +79,9 @@ res_test_neb = res_cal[indices_test[:,:5]]
 
 ### Proposed method: LSCP
 # Train quantile regression on calibration data
-qrf = RandomForestQuantileRegressor(n_estimators=50, max_depth=10, q=[0.05, 0.95],n_jobs=-1)
+qrf = RandomForestQuantileRegressor(
+    n_estimators=50, max_depth=10, q=[0.05, 0.95], n_jobs=-1, random_state=args.seed
+)
 qrf.fit(feature_cal, res_cal)
 # predict interval on test data
 res_test_5,  res_test_95 = qrf.predict(feature_test)

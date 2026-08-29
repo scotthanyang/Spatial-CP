@@ -5,6 +5,8 @@ Created on Wed Sep 11 16:54:13 2024
 @author: scott
 """
 
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
 from sklearn.gaussian_process import GaussianProcessRegressor
@@ -225,10 +227,18 @@ def imshow_with_fixed_cbar(data,title=None,figsize=(6, 5),cbar_size="3%",cbar_pa
 
     plt.show()
 
-def load_or_generate_data(sce, n_data, grid_size):
+def load_or_generate_data(sce, n_data, grid_size, data_dir=None, seed=None):
     """
     Load training, calibration, test, and grid data if CSVs exist.
     Otherwise, generate synthetic data and save to CSVs.
+
+    Args:
+        sce: Synthetic scenario number.
+        n_data: Number of randomly sampled spatial observations.
+        grid_size: Number of intervals per spatial axis.
+        data_dir: Optional cache directory. Defaults to ``data/`` beside this
+            module, so execution does not depend on the current directory.
+        seed: Optional seed label included in cache filenames.
     
     Returns:
         (Xs_train, Ys_train, s_train, eps_train,
@@ -236,15 +246,19 @@ def load_or_generate_data(sce, n_data, grid_size):
          Xs_test, Ys_test, s_test, eps_test,
          X_grid, Y_grid, s_grid, eps_grid)
     """
-    import os
     import pandas as pd
     from sklearn.model_selection import train_test_split
 
-    # File paths
-    train_file = f"data/training_data_sce{sce}_size{n_data}.csv"
-    cal_file   = f"data/cal_data_sce{sce}_size{n_data}.csv"
-    test_file  = f"data/test_data_sce{sce}_size{n_data}.csv"
-    grid_file  = f"data/grid_data_sce{sce}_size{n_data}.csv"
+    # Keep generated data in a stable, automatically created cache directory.
+    data_dir = Path(data_dir) if data_dir is not None else Path(__file__).resolve().parent / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    cache_key = f"sce{sce}_size{n_data}_grid{grid_size}"
+    if seed is not None:
+        cache_key += f"_seed{seed}"
+    train_file = data_dir / f"training_data_{cache_key}.csv"
+    cal_file   = data_dir / f"cal_data_{cache_key}.csv"
+    test_file  = data_dir / f"test_data_{cache_key}.csv"
+    grid_file  = data_dir / f"grid_data_{cache_key}.csv"
 
     # Grid definition
     x_edges = np.linspace(0, 1, grid_size + 1)
@@ -252,30 +266,8 @@ def load_or_generate_data(sce, n_data, grid_size):
     x_grid, y_grid = np.meshgrid(x_edges, y_edges)
     s_grid = np.vstack([x_grid.ravel(), y_grid.ravel()]).T
 
-    if (os.path.exists(train_file) and os.path.exists(cal_file) 
-        and os.path.exists(test_file) and os.path.exists(grid_file)):
+    if all(path.exists() for path in (train_file, cal_file, test_file, grid_file)):
         print("Data files found. Loading from existing files...")
-
-        # Load splits
-        train_data = pd.read_csv(train_file)
-        cal_data   = pd.read_csv(cal_file)
-        test_data  = pd.read_csv(test_file)
-        grid_data  = pd.read_csv(grid_file)
-
-        # Extract
-        Xs_train, Ys_train = train_data['Xs'].values, train_data['Ys'].values
-        s_train, eps_train = train_data[['s1','s2']].values, train_data['eps'].values
-
-        Xs_cal, Ys_cal = cal_data['Xs'].values, cal_data['Ys'].values
-        s_cal, eps_cal = cal_data[['s1','s2']].values, cal_data['eps'].values
-
-        Xs_test, Ys_test = test_data['Xs'].values, test_data['Ys'].values
-        s_test, eps_test = test_data[['s1','s2']].values, test_data['eps'].values
-
-        X_grid, Y_grid = grid_data['Xs'].values, grid_data['Ys'].values
-        s_grid, eps_grid = grid_data[['s1','s2']].values, grid_data['eps'].values
-
-        print("Load complete")
 
     else:
         print("Data files not found. Generating new data...")
@@ -313,6 +305,26 @@ def load_or_generate_data(sce, n_data, grid_size):
         grid_data.to_csv(grid_file, index=False)
 
         print("Data generated and saved")
+
+    # Canonicalize both paths through the same serialized representation. This
+    # keeps first-run and cached-run neighbor and tree decisions identical.
+    train_data = pd.read_csv(train_file, float_precision="round_trip")
+    cal_data   = pd.read_csv(cal_file, float_precision="round_trip")
+    test_data  = pd.read_csv(test_file, float_precision="round_trip")
+    grid_data  = pd.read_csv(grid_file, float_precision="round_trip")
+
+    Xs_train, Ys_train = train_data['Xs'].values, train_data['Ys'].values
+    s_train, eps_train = train_data[['s1','s2']].values, train_data['eps'].values
+
+    Xs_cal, Ys_cal = cal_data['Xs'].values, cal_data['Ys'].values
+    s_cal, eps_cal = cal_data[['s1','s2']].values, cal_data['eps'].values
+
+    Xs_test, Ys_test = test_data['Xs'].values, test_data['Ys'].values
+    s_test, eps_test = test_data[['s1','s2']].values, test_data['eps'].values
+
+    X_grid, Y_grid = grid_data['Xs'].values, grid_data['Ys'].values
+    s_grid, eps_grid = grid_data[['s1','s2']].values, grid_data['eps'].values
+    print("Load complete")
 
     return (Xs_train, Ys_train, s_train, eps_train,
             Xs_cal, Ys_cal, s_cal, eps_cal,

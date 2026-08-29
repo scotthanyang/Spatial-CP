@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the accompanying paper."
+title: "Spatial-CP: Localized Spatial Conformal Prediction experiments"
+type: software
+authors:
+  - family-names: Jiang
+    given-names: Hanyang
+repository-code: "https://github.com/scotthanyang/Spatial-CP"
+url: "https://arxiv.org/abs/2412.01098"
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Jiang
+      given-names: Hanyang
+    - family-names: Xie
+      given-names: Yao
+  title: "Spatial Conformal Inference through Localized Quantile Regression"
+  year: 2024
+  journal: "arXiv preprint arXiv:2412.01098"
+  url: "https://arxiv.org/abs/2412.01098"
